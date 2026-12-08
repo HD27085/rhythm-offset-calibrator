@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>音游延迟校准</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0c1017; --panel: #141b25; --line: #2a3645; --text: #f1f5fa; --muted: #aab8c7; --mint: #77e9cb; --warm: #ffc384; --radius: 18px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(ellipse at 16% 0%, #1b2e36 0%, transparent 45%), var(--bg); color: var(--text); font: 15px/1.55 "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: default; opacity: .48; }
+    :focus-visible { outline: 3px solid var(--mint); outline-offset: 3px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .page { max-width: 1144px; margin: auto; padding: 32px 28px 22px; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 14px; font-size: 12px; color: var(--muted); }
+    .brand { display: flex; align-items: center; gap: 10px; color: var(--mint); font-weight: 700; letter-spacing: .15em; }
+    .mark { width: 32px; height: 32px; display: grid; place-items: center; background: #203b3c; border-radius: 9px; }
+    .offline { white-space: nowrap; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; }
+    .intro { padding: 26px 0 20px; }
+    h1 { font-size: clamp(30px, 5vw, 56px); line-height: 1.12; letter-spacing: -.045em; margin: 0 0 12px; }
+    .intro p { margin: 0; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 21px; min-width: 0; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    h2 { margin: 0; font-size: 18px; }
+    .status { flex: none; color: var(--muted); background: #222c38; border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+    .status.live { background: #20423c; color: var(--mint); }
+    .status.warn { background: #473425; color: var(--warm); }
+    .tempo { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: clamp(14px, 3vw, 28px); align-items: center; margin-top: 19px; }
+    .tempo-number { display: flex; align-items: baseline; gap: 6px; }
+    .tempo-number input { width: 3.05ch; min-width: 2.35em; padding: 0 2px; border: 0; border-radius: 5px; background: #202c3a; color: var(--text); font-size: clamp(33px, 4vw, 47px); font-weight: 650; line-height: 1.24; letter-spacing: -.045em; font-variant-numeric: tabular-nums; text-align: center; appearance: textfield; }
+    .tempo-number input::-webkit-inner-spin-button, .tempo-number input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+    .tempo-number input:disabled { opacity: 1; color: var(--muted); background: transparent; }
+    .unit { color: var(--muted); font-size: 12px; font-weight: 650; }
+    .tempo-label { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 8px; color: var(--muted); font-size: 12px; }
+    input[type=range] { width: 100%; margin: 3px 0; display: block; min-height: 22px; accent-color: var(--mint); cursor: pointer; }
+    input[type=range]:disabled { opacity: .55; cursor: default; }
+    .presets { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+    .presets button, .quiet { border: 1px solid var(--line); border-radius: 7px; background: #192331; color: var(--text); padding: 3px 9px; font-size: 12px; }
+    .presets button[aria-pressed=true] { border-color: #44796c; color: var(--mint); background: #203b3b; }
+    .presets button:hover:not(:disabled), .quiet:hover:not(:disabled) { border-color: var(--mint); }
+    .volume { display: grid; grid-template-columns: max-content minmax(0, 1fr) 4ch; gap: 12px; align-items: center; border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; color: var(--muted); font-size: 13px; }
+    .volume output { text-align: right; font-variant-numeric: tabular-nums; }
+    .key-setting { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; color: var(--muted); font-size: 13px; }
+    .key-setting .listening { border-color: var(--mint); color: var(--mint); }
+    .beats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
+    .beat { height: 31px; display: grid; place-items: center; border-radius: 7px; border: 1px solid var(--line); background: #1c2633; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .beat:first-child { border-color: #3b5c58; }
+    .beat.active { color: #092d23; border-color: var(--mint); background: var(--mint); }
+    .beat:first-child.active { background: #afffe6; }
+    .guide { margin: 12px 0 0; min-height: 2.85em; color: var(--muted); font-size: 13px; }
+    .controls { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 9px; margin-top: 12px; }
+    .controls button { min-height: 48px; border-radius: 11px; border: 1px solid transparent; font-size: 15px; font-weight: 700; user-select: none; touch-action: manipulation; }
+    .primary { background: var(--mint); color: #0c2a25; }
+    .primary:hover:not(:disabled) { background: #a0f2dd; }
+    .primary.running { background: #24313f; border-color: #43536a; color: var(--text); }
+    .primary.running:hover:not(:disabled) { background: #2a3a4e; }
+    .controls .tap { border-color: #41635f; color: var(--mint); background: #1b3335; }
+    .controls .tap:hover:not(:disabled), .controls .tap.flash { background: #295047; }
+    kbd { display: inline-block; margin-left: 5px; padding: 1px 5px; border-radius: 5px; border: 1px solid #53746f; background: #152b2c; color: #d4f5ea; font: 10px/1.4 ui-monospace, Consolas, monospace; vertical-align: 1px; }
+    .feedback { min-height: 1.6em; margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+    .feedback.ok { color: var(--mint); }
+    .feedback.warn { color: var(--warm); }
+    .results { background: radial-gradient(ellipse at 100% 0%, #1c3539 0%, transparent 66%), var(--panel); }
+    .result-label { margin: 16px 0 0; color: var(--muted); font-size: 12px; }
+    .number-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+    .offset-value { color: var(--mint); font: 650 clamp(42px, 6vw, 72px)/1.05 ui-monospace, Consolas, monospace; letter-spacing: -.075em; font-variant-numeric: tabular-nums; }
+    .result-unit { font-size: 16px; color: var(--muted); }
+    .number-line .quiet { margin-left: auto; align-self: center; }
+    .interpretation { margin: 9px 0 0; min-height: 2.85em; font-size: 13px; color: var(--muted); }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 9px 0 11px; padding: 11px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .metrics dt { color: var(--muted); font-size: 12px; }
+    .metrics dd { margin: 4px 0 0; color: var(--text); font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .direction { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; color: var(--muted); font-size: 12px; }
+    .direction strong { font: 650 14px/1.4 ui-monospace, Consolas, "Microsoft YaHei UI", monospace; color: var(--text); }
+    .history { margin-top: 16px; padding-top: 15px; padding-bottom: 14px; }
+    .history h2 { font-size: 15px; }
+    .history-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; }
+    .history-head p { margin: 0; color: var(--muted); font-size: 12px; }
+    .plot { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 10px; margin-top: 6px; }
+    .axis { height: 71px; display: flex; flex-direction: column; justify-content: space-between; font-size: 11px; color: var(--muted); }
+    .axis .late, .legend-late { color: var(--warm); }
+    .axis .early, .legend-early { color: var(--mint); }
+    .plot svg { display: block; width: 100%; height: 76px; }
+    .grid-line { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+    .zero-line { stroke: #536276; stroke-dasharray: 4 4; }
+    .bar.late { fill: var(--warm); }
+    .bar.early { fill: var(--mint); }
+    .bar.zero { fill: var(--muted); }
+    .foot { display: grid; gap: 4px; padding: 14px 2px 0; color: var(--muted); font-size: 12px; }
+    .foot p { margin: 0; }
+    .foot strong { color: var(--text); }
+    @media (max-width: 835px) { .layout { grid-template-columns: minmax(0, 1fr); } .panel { padding: 18px; } }
+    @media (max-width: 420px) { .page { padding: 18px 12px; } .panel { padding: 14px; } .controls button { font-size: 13px; } .tempo { gap: 14px; } }
+    @media (forced-colors: active) { .beat.active, .primary { background: Highlight; color: HighlightText; } .bar { fill: CanvasText !important; } }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="top">
+      <div class="brand"><span class="mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M2.5 10h3l2.1-5.2 3.5 10.4 2.6-6.1 1.4.9h2.4"/></svg></span>RHYTHM OFFSET</div>
+      <span class="offline">离线运行 · 不上传数据</span>
+    </div>
+    <header class="intro">
+      <h1>音游延迟校准</h1>
+      <p>跟着声音每拍按一次，测出早拍或晚拍的偏移，再到游戏里微调。</p>
+    </header>
+    <noscript><p>此工具需要浏览器启用 JavaScript。请用 Edge 或 Chrome 打开。</p></noscript>
+    <div class="layout">
+      <section class="panel" aria-labelledby="metronomeTitle">
+        <div class="card-head"><h2 id="metronomeTitle">固定节拍器</h2><span class="status" id="runStatus">待开始</span></div>
+        <div class="tempo">
+          <div class="tempo-number">
+            <label for="bpmNumber" class="sr-only">每分钟节拍数</label>
+            <input id="bpmNumber" type="number" min="40" max="240" step="1" inputmode="numeric" value="120">
+            <span class="unit">BPM</span>
+          </div>
+          <div>
+            <div class="tempo-label"><label for="bpmRange">节拍速度</label><span>40–240 BPM</span></div>
+            <input id="bpmRange" type="range" min="40" max="240" step="1" value="120">
+            <div class="presets" role="group" aria-label="常用速度">
+              <button type="button" data-bpm="80" aria-pressed="false">80</button>
+              <button type="button" data-bpm="120" aria-pressed="true">120</button>
+              <button type="button" data-bpm="160" aria-pressed="false">160</button>
+              <button type="button" data-bpm="200" aria-pressed="false">200</button>
+            </div>
+          </div>
+        </div>
+        <div class="volume">
+          <label for="volume">节拍音量</label><input id="volume" type="range" min="10" max="100" value="68" step="1">
+          <output id="volumeText" for="volume">68%</output>
+        </div>
+        <div class="key-setting">
+          <span>跟拍按键 <kbd id="currentKey">Space</kbd></span>
+          <button type="button" class="quiet" id="bindKey" aria-describedby="currentKey">更改按键</button>
+        </div>
+        <div class="beats" aria-hidden="true"><span class="beat">1</span><span class="beat">2</span><span class="beat">3</span><span class="beat">4</span></div>
+        <p class="guide" id="guide" role="status">先听 4 拍找节奏，第 5 拍开始跟拍。测量中保持同一速度。</p>
+        <div class="controls">
+          <button type="button" id="start" class="primary">开始测量</button>
+          <button type="button" id="tap" class="tap" aria-keyshortcuts="Space" disabled>点按跟拍 <kbd id="tapKey">Space</kbd></button>
+        </div>
+        <p class="feedback" id="feedback">可用鼠标、触屏或已设置的键跟拍。</p>
+      </section>
+      <section class="panel results" aria-labelledby="resultTitle">
+        <div class="card-head"><h2 id="resultTitle">推荐校准</h2><span class="status" id="resultStatus">等待样本</span></div>
+        <p class="result-label">输入延迟 · 晚拍为正，早拍为负</p>
+        <div class="number-line"><span id="offsetMs" class="offset-value">—</span><span class="result-unit">ms</span><button type="button" class="quiet" id="copy" disabled>复制毫秒数</button></div>
+        <p class="interpretation" id="interpretation">收满 8 次有效跟拍后显示推荐值。</p>
+        <dl class="metrics">
+          <div><dt>有效样本</dt><dd id="sampleCount">0 / 8</dd></div>
+          <div><dt>最近一次</dt><dd id="lastTap">—</dd></div>
+          <div><dt title="用于估算的样本偏离推荐值的中位数">典型波动</dt><dd id="variation">—</dd></div>
+        </dl>
+        <div class="direction"><span>如果游戏把补偿值加到按键时间，填</span><strong id="compensation">—</strong></div>
+        <span class="sr-only" id="announce" role="status"></span>
+      </section>
+    </div>
+    <section class="panel history" aria-labelledby="historyTitle">
+      <div class="history-head"><h2 id="historyTitle">跟拍记录</h2><p id="chartCaption">等待跟拍 · 最多显示最近 24 次</p></div>
+      <div class="plot">
+        <div class="axis" aria-hidden="true"><span class="late">晚拍 +</span><span>0</span><span class="early">早拍 −</span></div>
+        <svg viewBox="0 0 720 96" preserveAspectRatio="none" role="img" aria-label="暂无跟拍记录" id="chart">
+          <path class="grid-line" d="M0 8H720 M0 88H720"/>
+          <path class="grid-line zero-line" d="M0 48H720"/>
+          <g id="bars"></g>
+        </svg>
+      </div>
+    </section>
+    <footer class="foot">
+      <p><strong>测量建议：</strong>只跟声音，不追灯光。每拍按一次，建议收集 16 次以上；偏差较大时可把速度降到 60–90 BPM。</p>
+      <p><strong>填写时：</strong>游戏若定义“晚拍为正”，用大字推荐值；其他情况先看该游戏的正负号说明。这个估计包含跟拍习惯与当前音频、输入路径，并非设备的纯硬件延迟。</p>
+    </footer>
+  </main>
+  <script id="timing-core">
+    'use strict';
+    const RhythmTiming = (() => {
+      const MIN_SAMPLES = 8;
+      const WARMUP = 4;
+      const RETAIN = 32;
+
+      function matchBeat(eventMs, firstBeatMs, periodMs) {
+        const index = Math.round((eventMs - firstBeatMs) / periodMs);
+        const offset = eventMs - (firstBeatMs + index * periodMs);
+        // A small gap between beats avoids attributing ambiguous taps to the wrong beat.
+        return { index, offset, within: Math.abs(offset) <= Math.min(260, periodMs * .46) };
+      }
+
+      function eventTime(event, now, timeOrigin) {
+        let time = Number(event.timeStamp);
+        if (time > 1e12) time -= timeOrigin;
+        return Number.isFinite(time) && time > 0 && time <= now + 5 ? Math.min(now, time) : now;
+      }
+
+      function audioClock(ctx, now) {
+        let stamp;
+        try { stamp = ctx.getOutputTimestamp?.(); } catch (_) { /* use latency fallback */ }
+        if (stamp && Number.isFinite(stamp.contextTime) && stamp.contextTime > 0 &&
+            Number.isFinite(stamp.performanceTime) && stamp.performanceTime > 0 &&
+            stamp.performanceTime >= now - 300 && stamp.performanceTime <= now + 50 &&
+            Math.abs(ctx.currentTime - stamp.contextTime) < 1.5) {
+          return { bias: stamp.performanceTime - stamp.contextTime * 1000, usesTimestamp: true };
+        }
+        // baseLatency covers the Web Audio/host boundary, outputLatency the remaining output path.
+        const latency = [ctx.baseLatency, ctx.outputLatency]
+          .filter(value => Number.isFinite(value) && value > 0).reduce((sum, value) => sum + value, 0);
+        return { bias: now + (latency - ctx.currentTime) * 1000, usesTimestamp: false };
+      }
+
+      function median(values) {
+        if (!values.length) return null;
+        const sorted = [...values].sort((a, b) => a - b);
+        const mid = Math.floor(sorted.length / 2);
+        return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+      }
+
+      function summarize(values) {
+        if (!values.length) return { offset: null, variation: null, used: 0 };
+        const center = median(values);
+        const mad = median(values.map(value => Math.abs(value - center)));
+        const limit = Math.max(25, 3 * 1.4826 * mad);
+        const used = values.filter(value => Math.abs(value - center) <= limit);
+        const offset = median(used);
+        return { offset, variation: median(used.map(value => Math.abs(value - offset))), used: used.length };
+      }
+
+      const specialKeys = { Space: 'Space', Enter: 'Enter', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
+      const punctuationKeys = {
+        Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\',
+        IntlBackslash: '\\', IntlRo: '\\', IntlYen: '¥', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/'
+      };
+      const padKeys = { NumpadAdd: '+', NumpadSubtract: '-', NumpadMultiply: '*', NumpadDivide: '/', NumpadDecimal: '.', NumpadEnter: 'Enter', NumpadEqual: '=', NumpadComma: ',' };
+
+      function bindingFor(code, key) {
+        if (typeof code !== 'string') return null;
+        if (Object.hasOwn(specialKeys, code)) return { code, label: specialKeys[code], shortcut: code };
+        const pad = /^Numpad([0-9])$/.exec(code)?.[1] ?? (Object.hasOwn(padKeys, code) ? padKeys[code] : null);
+        if (pad !== null) return { code, label: `Num ${pad}`, shortcut: '' };
+        const normal = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(code);
+        const fallback = normal ? normal[1] ?? normal[2] : Object.hasOwn(punctuationKeys, code) ? punctuationKeys[code] : null;
+        if (!fallback) return null;
+        const visible = typeof key === 'string' && /^[\p{L}\p{N}\p{P}\p{S}]$/u.test(key) ? key : fallback;
+        const label = /^[a-z]$/.test(visible) ? visible.toUpperCase() : visible;
+        return { code, label, shortcut: /^[A-Z0-9]$/.test(label) ? label : '' };
+      }
+
+      function roundMs(ms) { return Math.sign(ms) * Math.round(Math.abs(ms)) || 0; }
+      function signed(value) { return value > 0 ? '+' + value : String(value).replace('-', '−'); }
+      return { matchBeat, eventTime, audioClock, summarize, bindingFor, roundMs, signed, MIN_SAMPLES, WARMUP, RETAIN };
+    })();
+  </script>
+  <script>
+    'use strict';
+    (() => {
+      const T = RhythmTiming;
+      const $ = id => document.getElementById(id);
+      const els = Object.fromEntries([
+        'bpmNumber','bpmRange','volume','volumeText','runStatus','guide','feedback','start','tap',
+        'bindKey','tapKey','currentKey','resultStatus','offsetMs','copy','interpretation','sampleCount','lastTap',
+        'variation','compensation','announce','chart','bars','chartCaption'
+      ].map(id => [id, $(id)]));
+      const presets = [...document.querySelectorAll('[data-bpm]')];
+      const lights = [...document.querySelectorAll('.beat')];
+      const settingsKey = 'rhythm-offset-settings-v1';
+      const copyLabel = '复制毫秒数';
+      let bpm = 120, volume = 68, audio = null, session = null, starting = false;
+      let binding = T.bindingFor('Space'), previousGuide = null, suppressedKey = null;
+      let samples = [], recommendation = null, flashTimer = 0, copyTimer = 0;
+      let didMeasure = false;
+
+      function setBadge(element, text, style = '') {
+        element.textContent = text;
+        element.className = style ? 'status ' + style : 'status';
+      }
+
+      function clamp(value, min, max, fallback) {
+        return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
+      }
+
+      function saveSettings() {
+        try {
+          localStorage.setItem(settingsKey, JSON.stringify({ bpm, volume, keyCode: binding.code, keyLabel: binding.label }));
+        } catch (_) { /* optional */ }
+      }
+
+      function drawBinding() {
+        const listening = previousGuide !== null;
+        els.bindKey.textContent = listening ? '取消设置' : '更改按键';
+        els.bindKey.classList.toggle('listening', listening);
+        els.currentKey.textContent = els.tapKey.textContent = binding.label;
+        if (binding.shortcut) els.tap.setAttribute('aria-keyshortcuts', binding.shortcut);
+        else els.tap.removeAttribute('aria-keyshortcuts');
+      }
+
+      function finishBinding(selected = null) {
+        if (previousGuide === null) return;
+        els.guide.textContent = previousGuide;
+        previousGuide = null;
+        if (selected) {
+          binding = selected;
+          saveSettings();
+          feedback(`已设为 ${binding.label}。也可以直接点击跟拍区。`, 'ok');
+        } else {
+          feedback(`已取消设置，跟拍键仍为 ${binding.label}。`);
+        }
+        drawBinding();
+      }
+
+      function setBpm(value, save = true) {
+        bpm = clamp(value, Number(els.bpmNumber.min), Number(els.bpmNumber.max), bpm);
+        els.bpmNumber.value = els.bpmRange.value = bpm;
+        presets.forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.bpm) === bpm)));
+        if (save) saveSettings();
+      }
+
+      function setVolume(value, save = true) {
+        volume = clamp(value, Number(els.volume.min), Number(els.volume.max), volume);
+        els.volume.value = volume;
+        els.volumeText.textContent = `${volume}%`;
+        if (audio) audio.gain.gain.setTargetAtTime((volume / 100) ** 1.5, audio.ctx.currentTime, .02);
+        if (save) saveSettings();
+      }
+
+      try {
+        const saved = JSON.parse(localStorage.getItem(settingsKey));
+        if (saved) {
+          setBpm(saved.bpm, false);
+          setVolume(saved.volume, false);
+          binding = T.bindingFor(saved.keyCode, saved.keyLabel) ?? binding;
+        }
+      } catch (_) { /* file origins may block storage */ }
+      drawBinding();
+
+      function updateControls() {
+        const running = Boolean(session);
+        els.bpmNumber.disabled = els.bpmRange.disabled = els.bindKey.disabled = starting || running;
+        presets.forEach(button => button.disabled = starting || running);
+        els.start.disabled = starting;
+        els.start.textContent = starting ? '启用音频…' : running ? '停止测量' : didMeasure ? '重新测量' : '开始测量';
+        els.start.classList.toggle('running', running);
+        els.tap.disabled = !running;
+      }
+
+      function feedback(text, style = '') {
+        els.feedback.textContent = text;
+        els.feedback.className = style ? 'feedback ' + style : 'feedback';
+      }
+
+      function drawHistory() {
+        const tail = samples.slice(-24);
+        const scale = Math.max(50, Math.ceil(Math.max(0, ...tail.map(Math.abs)) / 25) * 25);
+        const ns = 'http://www.w3.org/2000/svg';
+        const group = document.createDocumentFragment();
+        tail.forEach((value, i) => {
+          const rounded = T.roundMs(value);
+          const height = Math.max(2, Math.abs(value) / scale * 39);
+          const bar = document.createElementNS(ns, 'rect');
+          bar.setAttribute('x', (24 - tail.length + i) * 30 + 9);
+          bar.setAttribute('y', rounded > 0 ? 48 - height : rounded < 0 ? 48 : 47);
+          bar.setAttribute('width', 12);
+          bar.setAttribute('height', height);
+          bar.setAttribute('rx', 2);
+          bar.setAttribute('class', 'bar ' + (rounded > 0 ? 'late' : rounded < 0 ? 'early' : 'zero'));
+          const label = document.createElementNS(ns, 'title');
+          label.textContent = `${T.signed(rounded)} ms`;
+          bar.append(label);
+          group.append(bar);
+        });
+        els.bars.replaceChildren(group);
+        els.chart.setAttribute('aria-label', tail.length ? `最近 ${tail.length} 次跟拍，最近一次 ${T.signed(T.roundMs(tail.at(-1)))} 毫秒` : '暂无跟拍记录');
+        els.chartCaption.textContent = tail.length ? `最近 ${tail.length} 次 · 最右为最新 · 纵轴 ±${scale} ms` : '等待跟拍 · 最多显示最近 24 次';
+      }
+
+      function drawResult() {
+        const stats = T.summarize(samples);
+        const enough = stats.used >= T.MIN_SAMPLES;
+        const readyBefore = recommendation !== null;
+        recommendation = enough ? T.roundMs(stats.offset) : null;
+        els.copy.disabled = !enough;
+        els.sampleCount.textContent = enough ? String(stats.used) : `${stats.used} / ${T.MIN_SAMPLES}`;
+        els.lastTap.textContent = samples.length ? `${T.signed(T.roundMs(samples.at(-1)))} ms` : '—';
+        els.variation.textContent = stats.used >= 4 ? `${T.roundMs(stats.variation)} ms` : '—';
+        els.offsetMs.textContent = enough ? T.signed(recommendation) : '—';
+        els.compensation.textContent = enough ? `${T.signed(-recommendation)} ms` : '—';
+        if (!enough) {
+          setBadge(els.resultStatus, samples.length ? '样本不足' : '等待样本');
+          els.interpretation.textContent = samples.length ? `再收集 ${T.MIN_SAMPLES - stats.used} 次有效跟拍即可估算。` : '收满 8 次有效跟拍后显示推荐值。';
+        } else {
+          const jittery = stats.variation >= 30;
+          setBadge(els.resultStatus, jittery ? '波动偏大' : stats.used < 16 ? '初步推荐' : '已有推荐', jittery ? 'warn' : 'live');
+          const trend = recommendation > 0 ? '你通常比节拍晚按。' : recommendation < 0 ? '你通常比节拍早按。' : '你的跟拍基本与节拍对齐。';
+          els.interpretation.textContent = trend + (jittery ? '建议放慢速度后再测一轮。' : stats.used < 16 ? '跟满 16 次再确认更稳。' : `按最近 ${stats.used} 次有效跟拍估算。`);
+        }
+        if (enough && !readyBefore) els.announce.textContent = '已有初步推荐值，可在右侧结果区查看。';
+        if (!enough) els.announce.textContent = '';
+        drawHistory();
+      }
+
+      function makeClick(ctx, frequency) {
+        const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .043), ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) {
+          const t = i / ctx.sampleRate;
+          const envelope = Math.min(1, t / .0012) * Math.exp(-t / .008) * Math.min(1, (.043 - t) / .003);
+          const phase = 2 * Math.PI * frequency * t;
+          data[i] = envelope * (.51 * Math.sin(phase) + .15 * Math.sin(2 * phase));
+        }
+        return buffer;
+      }
+
+      function getAudio() {
+        if (audio) return audio;
+        const Audio = window.AudioContext || window.webkitAudioContext;
+        if (!Audio) throw new Error('缺少 Web Audio 支持');
+        const ctx = new Audio({ latencyHint: 'interactive' });
+        const gain = ctx.createGain();
+        gain.gain.value = (volume / 100) ** 1.5;
+        gain.connect(ctx.destination);
+        audio = { ctx, gain, beat: makeClick(ctx, 900), accent: makeClick(ctx, 1370) };
+        ctx.addEventListener('statechange', () => {
+          if (session && ctx.state !== 'running') stop('音频输出已中断。请检查设备后重新测量。');
+        });
+        return audio;
+      }
+
+      function paintBeat(active) {
+        lights.forEach((light, i) => light.classList.toggle('active', i === active));
+      }
+
+      function stop(message, focusStart = false) {
+        const ended = session;
+        if (!ended) return;
+        session = null;
+        clearInterval(ended.timer);
+        cancelAnimationFrame(ended.frame);
+        clearTimeout(flashTimer);
+        els.tap.classList.remove('flash');
+        for (const node of ended.nodes) {
+          node.onended = null;
+          try { node.stop(); } catch (_) { /* already stopped */ }
+          node.disconnect();
+        }
+        ended.nodes.clear();
+        if (audio.ctx.state === 'running') audio.ctx.suspend().catch(() => {});
+        paintBeat(-1);
+        setBadge(els.runStatus, '已停止');
+        els.guide.textContent = message;
+        feedback('可以调整速度后重新测量；开始新一轮会清空本轮记录。');
+        updateControls();
+        if (focusStart) els.start.focus({ preventScroll: true });
+      }
+
+      function schedule(run) {
+        if (session !== run || audio.ctx.state !== 'running') return false;
+        const now = audio.ctx.currentTime;
+        // The timer only fills the queue. Exact beat spacing is enforced by the audio clock.
+        for (;;) {
+          const when = run.first + run.next * run.period;
+          if (when > now + .33) return true;
+          if (when < now + .007) {
+            stop('节拍调度中断。已保留结果，请在页面保持前台时重新测量。');
+            return false;
+          }
+          const node = audio.ctx.createBufferSource();
+          node.buffer = run.next % 4 === 0 ? audio.accent : audio.beat;
+          node.connect(audio.gain);
+          run.nodes.add(node);
+          node.onended = () => { run.nodes.delete(node); node.disconnect(); };
+          node.start(when);
+          run.next++;
+        }
+      }
+
+      function loop(run) {
+        if (session !== run) return;
+        const now = performance.now();
+        const firstMs = run.first * 1000 + T.audioClock(audio.ctx, now).bias;
+        const phase = (now - firstMs) / (run.period * 1000);
+        const index = Math.floor(phase);
+        const active = index >= 0 && phase - index < Math.min(.68, .16 / run.period) ? index % 4 : -1;
+        if (active !== run.light) { run.light = active; paintBeat(active); }
+        const stage = Math.min(T.WARMUP, index);
+        if (stage !== run.stage) {
+          run.stage = stage;
+          if (stage >= T.WARMUP) {
+            setBadge(els.runStatus, '正在测量', 'live');
+            els.guide.textContent = `跟着声音，每拍按一次 ${binding.label}，或点按跟拍区。`;
+          } else if (stage >= 0) {
+            setBadge(els.runStatus, `预备 ${stage + 1} / ${T.WARMUP}`, 'live');
+          }
+        }
+        run.frame = requestAnimationFrame(() => loop(run));
+      }
+
+      async function start() {
+        if (starting || session) return;
+        finishBinding();
+        setBpm(els.bpmNumber.valueAsNumber);
+        starting = true;
+        updateControls();
+        els.guide.textContent = '正在准备音频输出…';
+        let timeout;
+        try {
+          const { ctx } = getAudio();
+          await Promise.race([
+            ctx.resume(),
+            new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('音频启用超时')), 4000); })
+          ]);
+          if (document.hidden || ctx.state !== 'running') throw new Error('音频未就绪');
+          samples = [];
+          clearTimeout(copyTimer);
+          els.copy.textContent = copyLabel;
+          drawResult();
+          didMeasure = true;
+          const run = session = {
+            first: ctx.currentTime + .25, period: 60 / bpm, next: 0, lastTap: -1,
+            stage: -1, light: -1, nodes: new Set(), timer: 0, frame: 0
+          };
+          starting = false;
+          updateControls();
+          setBadge(els.runStatus, '预备', 'live');
+          els.guide.textContent = '听 4 拍找节奏，第 5 拍开始计入。请跟声音，不要追灯光。';
+          feedback('每拍只记录第一次点按。');
+          if (!schedule(run)) return;
+          run.timer = setInterval(() => schedule(run), 25);
+          run.frame = requestAnimationFrame(() => loop(run));
+          els.tap.focus({ preventScroll: true });
+        } catch (_) {
+          if (session) stop('音频未能启动。');
+          if (audio?.ctx.state === 'running') audio.ctx.suspend().catch(() => {});
+          setBadge(els.runStatus, '音频未就绪', 'warn');
+          els.guide.textContent = '没能启用节拍器。请检查音频输出，保持页面在前台，再用 Edge 或 Chrome 重试。';
+        } finally {
+          clearTimeout(timeout);
+          starting = false;
+          updateControls();
+        }
+      }
+
+      function tap(event) {
+        const run = session;
+        if (!run || document.hidden || audio.ctx.state !== 'running') return;
+        const now = performance.now();
+        const time = T.eventTime(event, now, performance.timeOrigin);
+        const firstMs = run.first * 1000 + T.audioClock(audio.ctx, now).bias;
+        const hit = T.matchBeat(time, firstMs, run.period * 1000);
+        if (hit.index < T.WARMUP) return;
+        if (!hit.within || hit.index >= run.next) {
+          feedback('这次离节拍太远，未计入。常出现时可降低速度。', 'warn');
+          return;
+        }
+        if (hit.index <= run.lastTap) {
+          feedback('这一拍已记录，下一拍再按。');
+          return;
+        }
+        run.lastTap = hit.index;
+        samples.push(hit.offset);
+        if (samples.length > T.RETAIN) samples.shift();
+        drawResult();
+        const recent = T.roundMs(hit.offset);
+        feedback(recent === 0 ? '已记录 · 对齐' : `已记录 · ${recent > 0 ? '晚' : '早'} ${Math.abs(recent)} ms`, 'ok');
+        clearTimeout(flashTimer);
+        els.tap.classList.add('flash');
+        flashTimer = setTimeout(() => els.tap.classList.remove('flash'), 110);
+      }
+
+      async function copy() {
+        if (recommendation === null) return;
+        const value = String(recommendation);
+        let copied = false;
+        try { await navigator.clipboard.writeText(value); copied = true; } catch (_) {
+          const field = document.createElement('textarea');
+          field.value = value;
+          field.setAttribute('readonly', '');
+          field.style.cssText = 'position:fixed;left:0;top:0;opacity:0;pointer-events:none';
+          document.body.append(field);
+          field.select();
+          try { copied = document.execCommand('copy'); } catch (_) { /* manual copy remains available */ }
+          field.remove();
+          if (!els.copy.disabled) els.copy.focus({ preventScroll: true });
+        }
+        clearTimeout(copyTimer);
+        els.copy.textContent = copied ? '已复制' : '请选中数值复制';
+        copyTimer = setTimeout(() => { els.copy.textContent = copyLabel; }, 1800);
+      }
+
+      els.bpmNumber.addEventListener('change', () => setBpm(els.bpmNumber.valueAsNumber));
+      els.bpmRange.addEventListener('input', () => setBpm(els.bpmRange.valueAsNumber));
+      presets.forEach(button => button.addEventListener('click', () => setBpm(Number(button.dataset.bpm))));
+      els.volume.addEventListener('input', () => setVolume(els.volume.valueAsNumber));
+      els.bindKey.addEventListener('click', () => {
+        if (session || starting) return;
+        if (previousGuide !== null) { finishBinding(); return; }
+        previousGuide = els.guide.textContent;
+        els.guide.textContent = '按一下你想用的跟拍键。按 Esc 取消。';
+        feedback('支持字母、数字、方向键、标点等单键。');
+        drawBinding();
+        els.bindKey.focus({ preventScroll: true });
+      });
+      els.bindKey.addEventListener('blur', () => finishBinding());
+      els.start.addEventListener('click', () => session ? stop('已保留本轮结果。可调整设置，或按「重新测量」。', true) : start());
+      els.tap.addEventListener('pointerdown', event => { if (event.isPrimary && event.button === 0) tap(event); });
+      els.tap.addEventListener('click', event => { if (event.detail === 0) tap(event); });
+      els.copy.addEventListener('click', copy);
+      window.addEventListener('keydown', event => {
+        if (event.repeat && event.code === suppressedKey) { event.preventDefault(); return; }
+        const single = !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey;
+        if (previousGuide !== null) {
+          if (event.code === 'Tab') { finishBinding(); return; }
+          if (!single) return;
+          event.preventDefault();
+          if (event.code === 'Escape') { finishBinding(); return; }
+          if (event.repeat) return;
+          const selected = !event.shiftKey && T.bindingFor(event.code, event.key);
+          if (!selected) { feedback('这个键不能绑定，请试试字母、数字或方向键。', 'warn'); return; }
+          suppressedKey = event.code;
+          finishBinding(selected);
+          return;
+        }
+        if (!session) return;
+        const focusedButton = event.target.closest?.('button,a');
+        const activatesButton = event.key === ' ' || event.key === 'Enter' || ['Space', 'Enter', 'NumpadEnter'].includes(event.code);
+        // Prevent non-bound Space/Enter from registering via the tap button's native click.
+        if (focusedButton === els.tap && activatesButton) event.preventDefault();
+        if (!single) return;
+        if (event.code === 'Escape') {
+          event.preventDefault();
+          if (!event.repeat) stop('已保留本轮结果。可调整设置，或按「重新测量」。', true);
+          return;
+        }
+        if (event.code !== binding.code || event.target.closest?.('input,select,textarea,[contenteditable]')) return;
+        if (activatesButton && focusedButton && focusedButton !== els.tap) return;
+        event.preventDefault();
+        if (!event.repeat) tap(event);
+      });
+      window.addEventListener('keyup', event => {
+        if (event.code === suppressedKey) { suppressedKey = null; event.preventDefault(); }
+      });
+      window.addEventListener('blur', () => { suppressedKey = null; finishBinding(); });
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          finishBinding();
+          stop('切换页面后已停止，保留已有结果。请回到此页重新测量。');
+        }
+      });
+      window.addEventListener('pagehide', () => stop('页面已离开，测量已停止。'));
+      updateControls();
+    })();
+  </script>
+</body>
+</html>
